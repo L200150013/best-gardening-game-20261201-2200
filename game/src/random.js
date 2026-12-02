@@ -1,43 +1,47 @@
-// random.js — one tiny seeded generator for the whole game. A fixed seed
-// makes the weather sequence and every demo scene repeat exactly, so a
-// screenshot taken today matches the game a judge opens tomorrow.
+// random.js — angka acak berbenih untuk Kebun Ember.
+// Semua keacakan game (hujan, gulma) datang dari sini, supaya satu benih
+// selalu menghasilkan permainan yang sama. Tidak ada Math.random di game.
 
-export function makeRandom(seed) {
-  let state = seed >>> 0;
-  if (state === 0) state = 0x9e3779b9;
-  return {
-    // Next float in [0, 1).
-    next() {
-      state = (state + 0x6d2b79f5) >>> 0;
-      let t = state;
-      t = Math.imul(t ^ (t >>> 15), t | 1);
-      t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
-      return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
-    },
-    // Integer in [min, max] inclusive.
-    int(min, max) {
-      return min + Math.floor(this.next() * (max - min + 1));
-    },
+export function hashSeed(text) {
+  // FNV-1a 32-bit: mengubah string menjadi angka benih.
+  let h = 2166136261;
+  for (let i = 0; i < text.length; i++) {
+    h ^= text.charCodeAt(i);
+    h = Math.imul(h, 16777619);
+  }
+  return h >>> 0;
+}
+
+export function mulberry32(seed) {
+  // Generator kecil yang cepat. next() mengembalikan [0, 1).
+  let a = seed >>> 0;
+  return function next() {
+    a |= 0;
+    a = (a + 0x6d2b79f5) | 0;
+    let t = Math.imul(a ^ (a >>> 15), 1 | a);
+    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
   };
 }
 
-// ---- helpers built on the same generator ----
-
-export function chance(rng, probability) {
-  return rng.next() < probability;
+export function makeRng(seedText) {
+  return mulberry32(hashSeed(seedText));
 }
 
-export function pick(rng, list) {
-  return list[Math.floor(rng.next() * list.length)];
+// ---- Helper kecil di atas generator berbenih ----
+export function rngRange(rng, min, max) {
+  return min + rng() * (max - min);
 }
 
-export function shuffle(rng, list) {
-  const out = list.slice();
-  for (let i = out.length - 1; i > 0; i--) {
-    const j = Math.floor(rng.next() * (i + 1));
-    const tmp = out[i];
-    out[i] = out[j];
-    out[j] = tmp;
-  }
-  return out;
+export function rngInt(rng, min, max) {
+  // Bilangan bulat dari min sampai max (inklusif).
+  return min + Math.floor(rng() * (max - min + 1));
+}
+
+export function rngChance(rng, probability) {
+  return rng() < probability;
+}
+
+export function rngPick(rng, list) {
+  return list[Math.floor(rng() * list.length)];
 }

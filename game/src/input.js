@@ -1,135 +1,174 @@
-// input.js — mouse and keyboard, translated into world actions. The canvas
-// fills the window but the game thinks in 1280x800, so every pointer position
-// is scaled back into logical coordinates before any hit test runs.
+// input.js — klik mouse dan tombol keyboard untuk Kebun Ember.
+// File ini hanya menerjemahkan posisi klik / tombol menjadi aksi dunia
+// (tanam, siram, panen, beli, akhiri hari, jual). Tidak menggambar apa-apa.
 
-import {
-  ACTION_BUTTONS, BED_GEOMETRY, CROP_ORDER, LAYOUT, TOOL_BUTTONS,
-  bedRect, plotRect, seedCardRect,
-} from './config.js';
-import {
-  TOOLS, actOnPlot, buySeed, endDay, harvestAllReady, selectTool, sellHarvest,
-} from './world.js';
+import { BED, LAYOUT, KEYS } from './config.js';
+import { buySeed, clearWeed, endDay, harvestAll, harvestPlot, plantPlot, refillCan, sellAll, waterPlot } from './world.js';
 
-function toLogical(canvas, clientX, clientY) {
-  const rect = canvas.getBoundingClientRect();
+// Kotak-kotak yang bisa diklik, dihitung dari LAYOUT yang sama dengan render.
+export function plotRect(bed, slot) {
+  const row = Math.floor(slot / 4);
+  const col = slot % 4;
+  const bedY = LAYOUT.garden.y + bed * (BED.h + BED.gap);
   return {
-    x: ((clientX - rect.left) / rect.width) * 1280,
-    y: ((clientY - rect.top) / rect.height) * 800,
+    x: LAYOUT.garden.x + BED.padX + col * (BED.plotW + BED.plotGapX),
+    y: bedY + BED.padY + row * (BED.plotH + BED.plotGapY),
+    w: BED.plotW,
+    h: BED.plotH,
   };
 }
 
-function inside(point, rect) {
-  return point.x >= rect.x && point.x <= rect.x + rect.w
-    && point.y >= rect.y && point.y <= rect.y + rect.h;
+export function pointInRect(px, py, r) {
+  return px >= r.x && px <= r.x + r.w && py >= r.y && py <= r.y + r.h;
 }
 
-export function plotAtPoint(point) {
+export function plotIndexAt(px, py) {
   for (let bed = 0; bed < 3; bed++) {
-    const bedBox = bedRect(bed);
-    if (!inside(point, bedBox)) continue;
-    for (let i = 0; i < 8; i++) {
-      if (inside(point, plotRect(bed, i))) return { bed, index: i };
+    for (let slot = 0; slot < 8; slot++) {
+      if (pointInRect(px, py, plotRect(bed, slot))) return bed * 8 + slot;
     }
   }
-  return null;
+  return -1;
 }
 
-export function attachInput(canvas, world, hooks) {
-  const state = { hover: { x: -1, y: -1 }, hoverPlot: null, flash: '' };
+// Daerah panel kiri: daftar benih (6 baris) dan tombol-tombol.
+export function seedRowRect(i) {
+  return { x: LAYOUT.seedPanel.x + 10, y: 172 + i * 52, w: 168, h: 46 };
+}
+export function buyButtonRect(i) {
+  return { x: LAYOUT.seedPanel.x + 138, y: 178 + i * 52, w: 34, h: 34 };
+}
+export function toolButtonRect(kind) {
+  // kind: 'water' | 'harvest'
+  const x = LAYOUT.seedPanel.x + 10 + (kind === 'harvest' ? 88 : 0);
+  return { x, y: 500, w: 80, h: 56 };
+}
+export function endDayButtonRect() {
+  return { x: LAYOUT.seedPanel.x + 10, y: 566, w: 168, h: 44 };
+}
+export function sellButtonRect() {
+  return { x: LAYOUT.seedPanel.x + 10, y: 618, w: 168, h: 44 };
+}
+export function pondRect() {
+  // Kolam di panel kanan bawah, tempat mengisi penyiram.
+  return { x: LAYOUT.harvestPanel.x + 14, y: 668, w: 226, h: 56 };
+}
+export function finaleButtonRect() {
+  // Sama dengan tombol yang digambar drawFinale: panel di y 170, tombol di +306.
+  return { x: 1280 / 2 - 170, y: 476, w: 340, h: 52 };
+}
 
-  function note(text) {
-    state.flash = text;
-    if (hooks.onFlash) hooks.onFlash(text);
+// ---- Routing klik dan tombol ----
+
+export function handleClick(world, px, py) {
+  // Layar finale menelan klik dulu: tombol lanjut menutupnya.
+  if (world.finale && pointInRect(px, py, finaleButtonRect())) {
+    world.finale = false;
+    world.message = 'Musim berikutnya dimulai! Tanam lagi dari awal musim.';
+    return 'finale-next';
   }
-
-  canvas.addEventListener('mousemove', (event) => {
-    const point = toLogical(canvas, event.clientX, event.clientY);
-    state.hover = point;
-    state.hoverPlot = plotAtPoint(point);
-  });
-
-  canvas.addEventListener('mouseleave', () => {
-    state.hover = { x: -1, y: -1 };
-    state.hoverPlot = null;
-  });
-
-  canvas.addEventListener('click', (event) => {
-    const point = toLogical(canvas, event.clientX, event.clientY);
-    handleClick(world, point, state, hooks, note);
-  });
-
-  return state;
-}
-
-// ---- what a click does, top to bottom of the screen ----
-
-export function handleClick(world, point, state, hooks, note) {
-  // Seed cards: body selects the seed, the small "+" corner buys one.
-  for (let i = 0; i < CROP_ORDER.length; i++) {
-    const card = seedCardRect(i);
-    if (!inside(point, card)) continue;
-    const buyBox = { x: card.x + card.w - 34, y: card.y + 6, w: 28, h: 28 };
-    if (inside(point, buyBox)) {
-      const res = buySeed(world, CROP_ORDER[i]);
-      note(res.ok ? `Benih ${CROP_ORDER[i]} +1` : res.why);
-    } else {
-      selectTool(world, TOOLS.SEED, CROP_ORDER[i]);
-      note(`Benih ${CROP_ORDER[i]} dipilih — klik petak kosong untuk menanam.`);
+  // Kolam: isi ulang penyiram.
+  if (pointInRect(px, py, pondRect())) {
+    refillCan(world);
+    return 'pond';
+  }
+  // Daftar benih ditangani handleSeedClick (dipanggil lebih dulu dari main.js).
+  // Petak kebun: aksi tergantung alat yang dipegang.
+  const index = plotIndexAt(px, py);
+  if (index >= 0) {
+    const plot = world.plots[index];
+    if (plot.weed) {
+      clearWeed(world, index);
+      return 'weed';
     }
-    if (hooks.onAction) hooks.onAction();
-    return;
+    if (world.tool === 'harvest') {
+      harvestPlot(world, index);
+      return 'harvest';
+    }
+    if (world.tool === 'water') {
+      if (plot.crop) {
+        waterPlot(world, index);
+        return 'water';
+      }
+      plantPlot(world, index);
+      return 'plant';
+    }
+    if (plot.crop) {
+      if (world.tool === null) plantPlot(world, index);
+      return 'plant';
+    }
+    return 'plot';
   }
+  return 'none';
+}
 
-  if (inside(point, TOOL_BUTTONS.can)) {
-    selectTool(world, TOOLS.CAN);
-    note('Penyiram di tangan — klik tanaman untuk menyiram.');
-    if (hooks.onAction) hooks.onAction();
-    return;
+// Dipanggil dari loop utama dengan daftar benih agar klik + tahu harganya.
+export function handleSeedClick(world, px, py, crops) {
+  for (let i = 0; i < crops.length; i++) {
+    if (pointInRect(px, py, buyButtonRect(i))) {
+      buySeed(world, crops[i].id);
+      return true;
+    }
+    if (pointInRect(px, py, seedRowRect(i))) {
+      world.selectedSeed = crops[i].id;
+      world.message = `${crops[i].name} dipilih — klik petak kosong untuk menanam.`;
+      return true;
+    }
   }
-  if (inside(point, TOOL_BUTTONS.harvest)) {
-    selectTool(world, TOOLS.HARVEST);
-    note('Alat panen dipilih — klik tanaman matang untuk memanen.');
-    if (hooks.onAction) hooks.onAction();
-    return;
+  return false;
+}
+
+export function handleToolClick(world, px, py) {
+  if (pointInRect(px, py, toolButtonRect('water'))) {
+    world.tool = 'water';
+    world.message = 'Penyiram di tangan — klik petak bertanaman untuk menyiram.';
+    return true;
   }
-  if (inside(point, ACTION_BUTTONS.endDay)) {
+  if (pointInRect(px, py, toolButtonRect('harvest'))) {
+    world.tool = 'harvest';
+    world.message = 'Keranjang panen di tangan — klik tanaman matang untuk memanen.';
+    return true;
+  }
+  if (pointInRect(px, py, endDayButtonRect())) {
     endDay(world);
-    note('Hari berakhir — tanaman tumbuh semalam.');
-    if (hooks.onAction) hooks.onAction();
-    return;
+    return true;
   }
-  if (inside(point, ACTION_BUTTONS.sellAll)) {
-    const res = sellHarvest(world);
-    note(res.ok ? `Panen terjual +${res.value} koin!` : res.why);
-    if (hooks.onAction) hooks.onAction();
-    return;
+  if (pointInRect(px, py, sellButtonRect())) {
+    sellAll(world);
+    return true;
   }
-
-  const plot = plotAtPoint(point);
-  if (plot) {
-    const res = actOnPlot(world, plot.bed, plot.index);
-    if (!res.ok) note(res.why);
-    if (hooks.onAction) hooks.onAction();
-  }
+  return false;
 }
 
-export function attachKeyboard(world, hooks) {
-  window.addEventListener('keydown', (event) => {
-    if (event.repeat) return;
-    const key = event.key.toLowerCase();
-    const digit = parseInt(key, 10);
-    if (digit >= 1 && digit <= CROP_ORDER.length) {
-      selectTool(world, TOOLS.SEED, CROP_ORDER[digit - 1]);
-      if (hooks.onAction) hooks.onAction();
-      return;
-    }
-    if (key === 'w' || key === 'c') selectTool(world, TOOLS.CAN);
-    else if (key === 'h') selectTool(world, TOOLS.HARVEST);
-    else if (key === ' ') { event.preventDefault(); endDay(world); }
-    else if (key === 'p') harvestAllReady(world);
-    else if (key === 'b') buySeed(world, world.tool.crop);
-    else if (key === 'j') sellHarvest(world);
-    else return;
-    if (hooks.onAction) hooks.onAction();
-  });
+export function handleKey(world, key) {
+  const k = key.toLowerCase();
+  if (k >= '1' && k <= '6') {
+    const crops = ['wortel', 'selada', 'tomat', 'stroberi', 'jagung', 'labu'];
+    world.selectedSeed = crops[Number(k) - 1];
+    world.message = 'Benih dipilih — klik petak kosong untuk menanam.';
+    return true;
+  }
+  if (k === KEYS.water) {
+    world.tool = 'water';
+    world.message = 'Penyiram di tangan.';
+    return true;
+  }
+  if (k === KEYS.harvest) {
+    world.tool = 'harvest';
+    world.message = 'Keranjang panen di tangan.';
+    return true;
+  }
+  if (k === KEYS.endDay || key === ' ') {
+    endDay(world);
+    return true;
+  }
+  if (k === KEYS.sell) {
+    sellAll(world);
+    return true;
+  }
+  if (k === 'p') {
+    harvestAll(world);
+    return true;
+  }
+  return false;
 }

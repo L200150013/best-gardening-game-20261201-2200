@@ -1,20 +1,20 @@
-<!doctype html>
+<!DOCTYPE html>
 <html lang="id">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
-<meta name="description" content="Kebun Ember: game berkebun offline — tanam, siram, panen, dan kejar target koin di empat musim.">
+<meta name="viewport" content="width=1280">
+<meta name="description" content="Kebun Ember — game berkebun 2D offline: tanam, siram, panen, dan jual melewati empat musim.">
 <title>Kebun Ember — Game Berkebun Empat Musim</title>
 <style>
-  html, body { margin: 0; height: 100%; overflow: hidden; background: #2e5028; }
-  #game { position: fixed; inset: 0; margin: auto; display: block; touch-action: none; }
-  /* Read aloud, never shown: the status line screen readers announce. */
-  #status { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+  html, body { margin: 0; padding: 0; background: #cfeeda; }
+  body { display: flex; justify-content: center; }
+  canvas { display: block; width: 1280px; height: 800px; }
+  #selftest-report { display: none; }
 </style>
 </head>
 <body>
-<canvas id="game" aria-label="Kebun Ember: tanam benih, siram dengan penyiram, panen saat matang, dan kejar target koin tiap musim"></canvas>
-<p id="status" role="status" aria-live="polite"></p>
+<canvas id="garden" width="1280" height="800"></canvas>
+<div id="selftest-report"></div>
 <script type="module" src="./src/main.js"></script>
 </body>
 </html>

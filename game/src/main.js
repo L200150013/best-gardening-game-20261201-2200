@@ -1,70 +1,66 @@
-// main.js — boots the game: canvas, world, input, and the frame loop. It also
-// reads ?shot=1|2|3 from the address bar and stages a demo garden for a
-// screenshot, and ?seed= to replay a fixed weather sequence.
+// main.js — titik masuk Kebun Ember di browser.
+// Membaca ?shot= untuk staging screenshot, ?selftest=1 untuk verifikasi
+// tanpa browser, lalu menjalankan loop gambar dan input pemain.
 
-import { createWorld } from './world.js';
-import { attachInput, attachKeyboard } from './input.js';
-import { draw, fitCanvas } from './render.js';
-import { applyShotScene } from './shots.js';
+import { CANVAS_H, CANVAS_W, CROPS } from './config.js';
+import { handleClick, handleKey, handleSeedClick, handleToolClick } from './input.js';
+import { drawGame } from './render.js';
+import { runSelftest, stageScene } from './shots.js';
 
-let audioCtx = null;
+const params = new URLSearchParams(window.location.search);
+const shot = params.get('shot');
+const isSelftest = params.get('selftest') === '1';
 
-export function blip(frequency = 660, length = 0.07) {
-  try {
-    audioCtx = audioCtx || new (window.AudioContext || window.webkitAudioContext)();
-    const osc = audioCtx.createOscillator();
-    const gain = audioCtx.createGain();
-    osc.frequency.value = frequency;
-    osc.type = 'sine';
-    gain.gain.setValueAtTime(0.08, audioCtx.currentTime);
-    gain.gain.exponentialRampToValueAtTime(0.001, audioCtx.currentTime + length);
-    osc.connect(gain);
-    gain.connect(audioCtx.destination);
-    osc.start();
-    osc.stop(audioCtx.currentTime + length);
-  } catch {
-    // Sound is garnish: a browser without audio still plays the game.
-  }
+const canvas = document.getElementById('garden');
+canvas.width = CANVAS_W;
+canvas.height = CANVAS_H;
+const ctx = canvas.getContext('2d');
+
+let world = stageScene(shot || 'start');
+
+if (isSelftest) {
+  // Mode verifikasi: jalankan siklus penuh, laporkan lewat DOM + judul.
+  const result = runSelftest();
+  window.__selftest = result;
+  document.title = result.pass ? 'SELFTEST PASS' : `SELFTEST FAIL: ${result.fail}`;
+  const report = document.getElementById('selftest-report');
+  if (report) report.textContent = JSON.stringify(result);
 }
 
-export function startGame() {
-  const canvas = document.getElementById('game');
-  const ctx = canvas.getContext('2d');
-  const params = new URLSearchParams(window.location.search);
-  const seedParam = parseInt(params.get('seed') || '', 10);
-  const world = createWorld(Number.isFinite(seedParam) ? seedParam : 20261202);
-  const inputState = attachInput(canvas, world, {
-    onAction: () => blip(520, 0.05),
-    onFlash: (text) => {
-      flash = text;
-      flashUntil = performance.now() + 2600;
-    },
-  });
-  attachKeyboard(world, {
-    onAction: () => blip(520, 0.05),
-    onFlash: (text) => {
-      flash = text;
-      flashUntil = performance.now() + 2600;
-    },
-  });
-  let flash = '';
-  let flashUntil = 0;
-
-  const shot = params.get('shot');
-  if (shot) applyShotScene(world, shot);
-
-  function frame(now) {
-    if (flash && now > flashUntil) flash = '';
-    draw(ctx, world, inputState, flash);
-    requestAnimationFrame(frame);
-  }
-
-  window.addEventListener('resize', () => fitCanvas(canvas));
-  fitCanvas(canvas);
+function frame() {
+  drawGame(ctx, world);
+  if (!window.__shotReady) window.__shotReady = true;
   requestAnimationFrame(frame);
-  return { world, inputState };
+}
+requestAnimationFrame(frame);
+
+// ---- Input pemain: klik dan keyboard ----
+function canvasPos(event) {
+  const rect = canvas.getBoundingClientRect();
+  const scaleX = CANVAS_W / rect.width;
+  const scaleY = CANVAS_H / rect.height;
+  return {
+    x: (event.clientX - rect.left) * scaleX,
+    y: (event.clientY - rect.top) * scaleY,
+  };
 }
 
-if (typeof document !== 'undefined' && document.getElementById('game')) {
-  startGame();
-}
+canvas.addEventListener('click', (event) => {
+  const { x, y } = canvasPos(event);
+  if (handleSeedClick(world, x, y, CROPS)) return;
+  if (handleToolClick(world, x, y)) return;
+  handleClick(world, x, y);
+});
+
+window.addEventListener('keydown', (event) => {
+  if (event.key === ' ') event.preventDefault();
+  if (world.finale && (event.key === ' ' || event.key.toLowerCase() === 'enter')) {
+    world.finale = false;
+    world.message = 'Musim berikutnya dimulai! Tanam lagi dari awal musim.';
+    return;
+  }
+  handleKey(world, event.key);
+});
+
+// Tanda untuk alat screenshot: halaman sudah digambar sekali.
+window.__gameReady = true;

@@ -1,110 +1,75 @@
-// config.js — every number that tunes Kebun Ember lives here, so the rest of
-// the game reads tuning from one place instead of hiding magic numbers.
-// A crop is one row: what it costs, what it sells for, how many watered
-// nights it needs to ripen, which season loves it, and the colours the
-// renderer uses to draw it at every stage.
+// config.js — semua angka dan nama permainan Kebun Ember.
+// Satu-satunya tempat yang menyimpan daftar tanaman, musim, harga, dan
+// ukuran arena. File lain hanya membaca dari sini, tidak menduplikasi angka.
 
-export const VIEW_W = 1280;
-export const VIEW_H = 800;
+export const CANVAS_W = 1280;
+export const CANVAS_H = 800;
 
-export const CROPS = {
-  wortel: {
-    id: 'wortel', name: 'Wortel', seedPrice: 6, sellPrice: 14, growth: 2,
-    season: 'dingin', leaf: '#3f9e4d', fruit: '#e8712a', sprout: '#7cc46a',
-  },
-  selada: {
-    id: 'selada', name: 'Selada', seedPrice: 5, sellPrice: 12, growth: 2,
-    season: 'semi', leaf: '#58b368', fruit: '#9ede7a', sprout: '#8fd07e',
-  },
-  tomat: {
-    id: 'tomat', name: 'Tomat', seedPrice: 10, sellPrice: 26, growth: 3,
-    season: 'panas', leaf: '#2f7d3a', fruit: '#e23b3b', sprout: '#69b455',
-  },
-  stroberi: {
-    id: 'stroberi', name: 'Stroberi', seedPrice: 12, sellPrice: 30, growth: 3,
-    season: 'semi', leaf: '#2e8b57', fruit: '#ef5d8f', sprout: '#6cbf7f',
-  },
-  jagung: {
-    id: 'jagung', name: 'Jagung', seedPrice: 9, sellPrice: 22, growth: 3,
-    season: 'panas', leaf: '#4d8f3a', fruit: '#f2c531', sprout: '#93c96b',
-  },
-  labu: {
-    id: 'labu', name: 'Labu', seedPrice: 14, sellPrice: 38, growth: 4,
-    season: 'gugur', leaf: '#2f6b2f', fruit: '#ef8f2e', sprout: '#5da85a',
-  },
-};
-
-export const CROP_ORDER = ['wortel', 'selada', 'tomat', 'stroberi', 'jagung', 'labu'];
-
-// Four seasons, five days each, twenty days to a year. The season's bonus
-// crop sells for double and ripens one watered night sooner, so the smart
-// move changes every five days and the calendar is a real decision tool.
-export const SEASONS = [
-  { id: 'semi', name: 'Semi', color: '#7ec850', dark: '#4d8f2f', bonus: 'selada', days: 5 },
-  { id: 'panas', name: 'Panas', color: '#f2b134', dark: '#b57d12', bonus: 'tomat', days: 5 },
-  { id: 'gugur', name: 'Gugur', color: '#e07840', dark: '#a34d1d', bonus: 'labu', days: 5 },
-  { id: 'dingin', name: 'Dingin', color: '#7fb3e0', dark: '#3f6d99', bonus: 'wortel', days: 5 },
+// Enam tanaman. days = malam yang dibutuhkan untuk matang (bila disiram
+// setiap malam). sell = harga jual per buah dalam koin. fruit = warna buah,
+// leaf = warna daun, untuk gambar.
+export const CROPS = [
+  { id: 'wortel',   name: 'Wortel',   days: 2, seed: 6,  sell: 14, fruit: '#e8821e', leaf: '#3f9e4d' },
+  { id: 'selada',   name: 'Selada',   days: 1, seed: 5,  sell: 12, fruit: '#8bc34a', leaf: '#5da244' },
+  { id: 'tomat',    name: 'Tomat',    days: 3, seed: 10, sell: 26, fruit: '#e23b3b', leaf: '#2f8f3a' },
+  { id: 'stroberi', name: 'Stroberi', days: 3, seed: 12, sell: 30, fruit: '#ef5d8f', leaf: '#2f8f3a' },
+  { id: 'jagung',   name: 'Jagung',   days: 4, seed: 9,  sell: 22, fruit: '#f2c230', leaf: '#4d8f2f' },
+  { id: 'labu',     name: 'Labu',     days: 4, seed: 14, sell: 38, fruit: '#e07b1f', leaf: '#3f7d33' },
 ];
 
-export const DAYS_PER_SEASON = 5;
-export const BEDS = 3;
-export const PLOTS_PER_BED = 8;
-export const START_COINS = 40;
-export const START_SEEDS = 4;
-export const SEASON_GOAL_COINS = 150;
-export const RAIN_CHANCE = 0.25;
+export const cropById = (id) => CROPS.find((c) => c.id === id) || null;
 
-// ---- layout: one geometry both the renderer and the mouse code share, so a
-// click always lands where the picture says it does. All numbers are in the
-// 1280x800 logical view; the canvas scales to the window.
+// Empat musim, masing-masing 5 hari. bonus = tanaman yang di musim itu
+// matang 1 malam lebih cepat dan terjual 2x lipat. tint = warna aksen musim.
+export const SEASONS = [
+  { id: 'semi',   name: 'Musim Semi',   days: [1, 2, 3, 4, 5],     bonus: 'selada', tint: '#7dc383', sky: '#cfeeda' },
+  { id: 'panas',  name: 'Musim Panas',  days: [6, 7, 8, 9, 10],    bonus: 'tomat',  tint: '#f2b13c', sky: '#fdf0c8' },
+  { id: 'gugur',  name: 'Musim Gugur',  days: [11, 12, 13, 14, 15], bonus: 'labu',   tint: '#e07b1f', sky: '#fbe3c2' },
+  { id: 'dingin', name: 'Musim Dingin', days: [16, 17, 18, 19, 20], bonus: 'wortel', tint: '#7fb3d5', sky: '#d9e9f5' },
+];
 
+export const seasonOfDay = (day) => SEASONS.find((s) => s.days.includes(day)) || SEASONS[0];
+export const seasonDayIndex = (day) => {
+  const s = seasonOfDay(day);
+  return s.days.indexOf(day); // 0..4, hari ke berapa di dalam musim
+};
+
+// ---- Tata letak kanvas 1280x800 (semua dalam piksel) ----
 export const LAYOUT = {
-  topBar: { x: 0, y: 0, w: 1280, h: 58 },
-  calendar: { x: 16, y: 66, w: 1248, h: 44, cellW: 46, cellH: 30 },
-  seedPanel: { x: 16, y: 122, w: 196, h: 596 },
-  garden: { x: 228, y: 122, w: 784, h: 596 },
-  harvestPanel: { x: 1028, y: 122, w: 236, h: 596 },
-  bottomBar: { x: 0, y: 730, w: 1280, h: 70 },
+  topBar: { x: 0, y: 0, w: 1280, h: 62 },
+  calendar: { x: 8, y: 70, w: 1264, h: 40 },
+  seedPanel: { x: 8, y: 118, w: 188, h: 620 },
+  garden: { x: 204, y: 118, w: 806, h: 620 },
+  harvestPanel: { x: 1018, y: 118, w: 254, h: 620 },
+  bottomBar: { x: 0, y: 746, w: 1280, h: 54 },
 };
 
-// Each bed is a rounded soil strip holding 8 plots in 2 rows of 4.
-export const BED_GEOMETRY = {
-  x: 244, w: 752, h: 176, gap: 16, firstY: 138,
-  plotW: 172, plotH: 76, plotGapX: 12, plotGapY: 10, insetX: 12, insetY: 10,
+// Petak: 3 bed, tiap bed 2 baris x 4 kolom.
+export const BED = {
+  w: 806, h: 196, gap: 14,
+  plotW: 186, plotH: 84, plotGapX: 12, plotGapY: 10, padX: 12, padY: 12,
 };
 
-export function bedRect(bedIndex) {
-  return {
-    x: BED_GEOMETRY.x,
-    y: BED_GEOMETRY.firstY + bedIndex * (BED_GEOMETRY.h + BED_GEOMETRY.gap),
-    w: BED_GEOMETRY.w,
-    h: BED_GEOMETRY.h,
-  };
-}
-
-export function plotRect(bedIndex, plotIndex) {
-  const bed = bedRect(bedIndex);
-  const col = plotIndex % 4;
-  const row = Math.floor(plotIndex / 4);
-  return {
-    x: bed.x + BED_GEOMETRY.insetX + col * (BED_GEOMETRY.plotW + BED_GEOMETRY.plotGapX),
-    y: bed.y + BED_GEOMETRY.insetY + row * (BED_GEOMETRY.plotH + BED_GEOMETRY.plotGapY),
-    w: BED_GEOMETRY.plotW,
-    h: BED_GEOMETRY.plotH,
-  };
-}
-
-// Seed card i in the left panel, and the two tool buttons under the cards.
-export function seedCardRect(i) {
-  return { x: 28, y: 168 + i * 60, w: 172, h: 54 };
-}
-
-export const TOOL_BUTTONS = {
-  can: { x: 28, y: 538, w: 82, h: 54 },
-  harvest: { x: 118, y: 538, w: 82, h: 54 },
+// Tombol keyboard.
+export const KEYS = {
+  water: 'w',
+  harvest: 'h',
+  endDay: ' ',
+  sell: 'j',
+  buy: 'b',
 };
 
-export const ACTION_BUTTONS = {
-  endDay: { x: 28, y: 606, w: 172, h: 44 },
-  sellAll: { x: 28, y: 658, w: 172, h: 40 },
+// Warna dasar antarmuka.
+export const COLORS = {
+  topBar: '#1e4d1f',
+  topBarText: '#fdf6d8',
+  panel: '#f4f1e4',
+  panelBorder: '#c9b98a',
+  soil: '#6b4423',
+  soilDry: '#7a5230',
+  soilWet: '#4e3018',
+  bedWood: '#8a5a2b',
+  gold: '#f2c230',
+  ink: '#2b2b1e',
+  muted: '#6d6a55',
 };
